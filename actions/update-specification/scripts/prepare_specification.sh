@@ -7,6 +7,11 @@
 #   - refreshes the latest-stable/ alias (files keep their published name);
 #     when that version has an HTML specification, its copy as index.html makes
 #     <repo>/latest-stable/ a fixed link, as on the Keyple and Keypop sites
+#   - refreshes one latest-<major>.<minor>/ alias per published minor, built the
+#     same way, so that <repo>/latest-1.0/ always resolves to the latest patch
+#     of that minor. Implementations of the API link to those aliases: they are
+#     synchronised with the specification on the minor version only, each side
+#     advancing its own patch level
 #   - regenerates index.md, whose front matter carries the full version list
 #
 # Presentation is NOT handled here: index.md only exposes data and delegates
@@ -160,31 +165,58 @@ done
 # latest-stable/ alias, with published file names preserved, and fixed link
 # ---------------------------------------------------------------------------
 
-latest_stable=$(version_dirs | grep -v SNAPSHOT | sort -Vr | head -n 1) || true
-latest_stable_path=""
+# Build one alias directory from one version directory. Documents keep their
+# published name: the date prefix is part of their identity. A fixed link is
+# added for versions published in the specification format only (HTML to view
+# online, HTML/PDF/SVG to download); former versions, with a class diagram only,
+# get none. Published names change with every release, so the entry point is a
+# copy of the HTML specification (self-contained, images are embedded) as
+# index.html: its anchors also work under <alias>/#...
+# Echoes the alias path when that fixed link exists, nothing otherwise.
+refresh_alias() {
+  local alias=$1 source_dir=$2 f html=""
 
-rm -rf latest-stable
-if [ -n "$latest_stable" ]; then
-  echo "Refreshing latest-stable/ -> $latest_stable"
-  mkdir -p latest-stable
-  # Documents keep their published name: the date prefix is part of their identity.
-  for f in "$latest_stable"/*; do
+  rm -rf "$alias"
+  [ -n "$source_dir" ] || return 0
+
+  echo "Refreshing $alias/ -> $source_dir" >&2
+  mkdir -p "$alias"
+  for f in "$source_dir"/*; do
     case $(basename "$f") in version.yml) continue ;; esac
-    cp -f "$f" latest-stable/
+    cp -f "$f" "$alias"/
   done
 
-  # Fixed link, for versions published in the specification format only (HTML
-  # to view online, HTML/PDF/SVG to download); former versions, with a class
-  # diagram only, get none. Published names change with every release, so the
-  # entry point is a copy of the HTML specification (self-contained, images are
-  # embedded) as index.html: its anchors also work under latest-stable/#...
-  html=""
-  for f in latest-stable/*.html; do html=$f; break; done
+  for f in "$alias"/*.html; do html=$f; break; done
   if [ -n "$html" ]; then
-    cp -f "$html" latest-stable/index.html
-    latest_stable_path="latest-stable/"
+    cp -f "$html" "$alias/index.html"
+    printf '%s/\n' "$alias"
   fi
-fi
+}
+
+latest_stable=""
+latest_stable=$(version_dirs | grep -v SNAPSHOT | sort -Vr | head -n 1) || true
+latest_stable_path=$(refresh_alias latest-stable "$latest_stable")
+
+# ---------------------------------------------------------------------------
+# latest-<major>.<minor>/ aliases, one per published minor
+# ---------------------------------------------------------------------------
+# Implementations of this API (Java, KMP, C++) link to these aliases rather than
+# to a patch directory: they share the major.minor version with the
+# specification, while each side keeps its own patch level. A reader following
+# such a link therefore always lands on the latest patch of the right minor.
+# Stale aliases are removed, so that a minor withdrawn from the doc branch does
+# not leave a dangling entry point.
+for alias in latest-[0-9]*; do
+  rm -rf "$alias"
+done
+
+minors=""
+minors=$(version_dirs | grep -v SNAPSHOT | cut -d. -f1,2 | sort -Vu) || true
+for minor in $minors; do
+  latest_patch=""
+  latest_patch=$(version_dirs | grep -v SNAPSHOT | grep "^${minor}\." | sort -Vr | head -n 1) || true
+  refresh_alias "latest-$minor" "$latest_patch" >/dev/null
+done
 
 # ---------------------------------------------------------------------------
 # Regenerate index.md (data only; presentation lives in the Jekyll include)
