@@ -25,14 +25,14 @@ runs:
         echo "Action path: ${{ github.action_path }}"
         echo "::endgroup::"
 
-    - name: Make prepare_javadoc.sh executable
+    - name: Make prepare_documentation.sh executable
       shell: bash
-      run: chmod +x ${{ github.action_path }}/scripts/prepare_javadoc.sh
+      run: chmod +x ${{ github.action_path }}/scripts/prepare_documentation.sh
 
-    - name: Run prepare_javadoc.sh
+    - name: Run prepare_documentation.sh
       shell: bash
       run: |
-        ${{ github.action_path }}/scripts/prepare_javadoc.sh \
+        ${{ github.action_path }}/scripts/prepare_documentation.sh \
           "${{ inputs.project-name }}" \
           "${{ inputs.project-version }}"
 
