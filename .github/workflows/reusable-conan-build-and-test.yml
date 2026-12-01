@@ -8,6 +8,10 @@ on:
         required: false
         type: string
         default: ''
+    secrets:
+      ORG_GITHUB_BOT_TOKEN:
+        description: 'Needed only by repos that depend on a private CNA member package (calypsonet-cpp-conan-recipes and the source tarballs it points to are private)'
+        required: false
 
 jobs:
   build:
@@ -30,13 +34,24 @@ jobs:
           pip install "conan>=2,<3"
           conan profile detect
 
-      - name: Add Keyple/Keypop Conan recipes
+      - name: Add Keyple/Keypop/Calypsonet Conan recipes
         shell: bash
+        env:
+          ORG_GITHUB_BOT_TOKEN: ${{ secrets.ORG_GITHUB_BOT_TOKEN }}
         run: |
           git clone --depth 1 https://github.com/eclipse-keypop/keypop-cpp-conan-recipes.git "$RUNNER_TEMP/keypop-cpp-conan-recipes"
           git clone --depth 1 https://github.com/eclipse-keyple/keyple-cpp-conan-recipes.git "$RUNNER_TEMP/keyple-cpp-conan-recipes"
           conan remote add keypop "$RUNNER_TEMP/keypop-cpp-conan-recipes" --type=local-recipes-index
           conan remote add keyple "$RUNNER_TEMP/keyple-cpp-conan-recipes" --type=local-recipes-index
+
+          # calypsonet-cpp-conan-recipes is private (CNA member only), so it
+          # needs an authenticated clone, unlike the two public indexes above
+          # - and only repos that actually depend on a private CNA package
+          # pass ORG_GITHUB_BOT_TOKEN through, so skip it otherwise.
+          if [ -n "$ORG_GITHUB_BOT_TOKEN" ]; then
+            git clone --depth 1 "https://x-access-token:${ORG_GITHUB_BOT_TOKEN}@github.com/calypsonet-member/calypsonet-cpp-conan-recipes.git" "$RUNNER_TEMP/calypsonet-cpp-conan-recipes"
+            conan remote add calypsonet "$RUNNER_TEMP/calypsonet-cpp-conan-recipes" --type=local-recipes-index
+          fi
 
       - name: Cache Conan packages
         uses: actions/cache@v4
@@ -61,5 +76,7 @@ jobs:
 
       - name: Build
         shell: bash
+        env:
+          CALYPSONET_GITHUB_TOKEN: ${{ secrets.ORG_GITHUB_BOT_TOKEN }}
         run: |
           conan build . -o with_tests=True --build=missing
